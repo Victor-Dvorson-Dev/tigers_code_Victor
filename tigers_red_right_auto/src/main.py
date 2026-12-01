@@ -32,8 +32,12 @@ elevationL = Motor(Ports.PORT4, GearSetting.RATIO_6_1, False)
 elevationR = Motor(Ports.PORT6, GearSetting.RATIO_6_1, True)
 
 digital_out_a = DigitalOut(brain.three_wire_port.a)
+trackingWheelBack = Rotation(Ports.PORT15, True)
 trackingWheelVertL= Rotation(Ports.PORT11, True)
 inertial_1 = Inertial(Ports.PORT7)
+
+limit_switch_h = Limit(brain.three_wire_port.h)
+
 
 controller_1 = Controller(PRIMARY)
 
@@ -88,13 +92,22 @@ def drivetrain(leftSpeed, rightSpeed):
     motorMR.spin(FORWARD, rightSpeed, PERCENT)
     motorBR.spin(FORWARD, rightSpeed, PERCENT)
 
-"""
-This is a threaded function
-Position function that tracks the position of the robot in inches and the velocity of the robot in inches per second.
-Uses the average of  5 measurments for velocity.
 
-"""
-def position(startingX, startingY, trackingwheelDiamiter):
+def position(startingX, startingY, trackingwheelDiamiter, BackTrackingWheelOffset = 0):
+
+    """
+    This is a threaded function
+    Position function that tracks the position of the robot in inches and the velocity of the robot in inches per second.
+    Uses the average of  5 measurments for velocity.
+
+    Inputs:
+      startingX: the starting position of the robot in inches
+      startingY: the starting position of the robot in inches
+      trackingwheelDiamiter: the diameter of the tracking wheels in inches
+      BackTrackingWheelOffset: the offset of the back tracking wheel from the turning center of the robot in inches (Can be calucated with mode 3). Default = 0
+
+    """
+
     global x
     global y
     global velocityForward
@@ -102,9 +115,13 @@ def position(startingX, startingY, trackingwheelDiamiter):
     x = startingX
     y = startingY
 
-    previousTrackingAngle = 0
-    
+    previousTrackingAngleL = 0
+    previousTrackingAngleB = 0
+
+    previousAngle = inertial_1.heading(DEGREES)
+
     trackingWheelVertL.set_position(0, DEGREES)
+    trackingWheelBack.set_position(0, DEGREES)
 
     #The time between velocity measurments, must wait for tracking wheel to update.
     lastVelocityGetTime = brain.timer.time(MSEC) - 20
@@ -114,17 +131,28 @@ def position(startingX, startingY, trackingwheelDiamiter):
         lastLoopTime = brain.timer.time(MSEC)
 
         angle = inertial_1.heading(DEGREES)
+        #This is so that you can move the center of the position with back wheel offset.
+        #When the robot rotates, the back tracking wheel also rotates even if you want your center to be the center of rotation.
+        deltaAngle = moveAngleWithinRange(0, angle - previousAngle)
+        rotationDistanceOffset = m.radians(deltaAngle)*BackTrackingWheelOffset
 
-    
-        currentTrackingAngle = trackingWheelVertL.position(DEGREES)
-        deltaTrackingAngle = currentTrackingAngle-previousTrackingAngle
+        currentTrackingAngleL = trackingWheelVertL.position(DEGREES)
+        deltaTrackingAngleL = currentTrackingAngleL-previousTrackingAngleL
 
-        trackDist = -deltaTrackingAngle/360*trackingwheelDiamiter*m.pi
+        currentTrackingAngleB = trackingWheelBack.position(DEGREES)
+        deltaTrackingAngleB = currentTrackingAngleB-previousTrackingAngleB
 
-        x += m.sin(m.radians(angle))*trackDist
-        y += m.cos(m.radians(angle))*trackDist
+        previousTrackingAngleL = currentTrackingAngleL
+        previousTrackingAngleB = currentTrackingAngleB
+        previousAngle = angle
 
-        previousTrackingAngle = currentTrackingAngle
+        trackDistL = -deltaTrackingAngleL/360*trackingwheelDiamiter*m.pi
+        trackDistB = -deltaTrackingAngleB/360*trackingwheelDiamiter*m.pi
+
+        x += m.sin(m.radians(angle))*trackDistL + m.cos(m.radians(angle))*(trackDistB+rotationDistanceOffset)
+        y += m.cos(m.radians(angle))*trackDistL - m.sin(m.radians(angle))*(trackDistB+rotationDistanceOffset)
+
+
         if (mode == 1):
             print("x: ", round(x,2), "y: ", round(y,2), "angle: ", round(angle,2))
 
@@ -132,7 +160,7 @@ def position(startingX, startingY, trackingwheelDiamiter):
         #Array of speeds with 3 elements, later averaged to make forwardSpeed.
         for i in range(len(velocityForwardArr)-1,0,-1):
             velocityForwardArr[i] = velocityForwardArr[i-1]
-        velocityForwardArr[0] = trackDist/((brain.timer.time(MSEC)-lastVelocityGetTime)/1000)
+        velocityForwardArr[0] = trackDistL/((brain.timer.time(MSEC)-lastVelocityGetTime)/1000)
         lastVelocityGetTime = brain.timer.time(MSEC)
 
         #take the average of the array
@@ -140,6 +168,12 @@ def position(startingX, startingY, trackingwheelDiamiter):
 
         if (brain.timer.time(MSEC)-lastLoopTime < 20):
             wait(20 - brain.timer.time(MSEC)+lastLoopTime, MSEC)
+
+
+        if (limit_switch_h.pressing() and elevationL.position() != 0):
+            elevationL.set_position(0, DEGREES)
+            elevationR.set_position(0, DEGREES)
+            
         
 
 
@@ -307,11 +341,11 @@ def inputCurveRaw(input, a, b, p):
     y = (a/100)*pow(input,p) +  (b/100)*input
     return y
 
-def moveToDW(targX, targY, endAngle, direction, moveSpeedMult = 1.0, dontTurn = False):
-    threadMoveTo = Thread(moveTo, (targX, targY, endAngle, direction, moveSpeedMult, dontTurn))
+def moveToDW(targX, targY, endAngle, direction, turnSpeedMult = 1.0, moveSpeedMult = 1.0, dontTurn = False):
+    threadMoveTo = Thread(moveTo, (targX, targY, endAngle, direction, turnSpeedMult, moveSpeedMult, dontTurn))
 
 
-def moveTo(targX, targY, endAngle, direction, moveSpeedMult = 1.0, dontTurn = False):
+def moveTo(targX, targY, endAngle, direction, turnSpeedMult = 1.0, moveSpeedMult = 1.0, dontTurn = False):
     global x
     global y
     global stopCondition
@@ -333,12 +367,12 @@ def moveTo(targX, targY, endAngle, direction, moveSpeedMult = 1.0, dontTurn = Fa
 
     
     #P and D components for PID loop tunring
-    pTurningComponent = 0.5
+    pTurningComponent = 0.5*turnSpeedMult
 
     dTurningComponent = 0.05 #Dont know why this is so low but it works
 
     #P and D components for DRIVING loop tunring
-    pDriveTurningComponent = 0.5
+    pDriveTurningComponent = 0.2
 
     dDriveTurningComponent = 0
 
@@ -759,7 +793,7 @@ def elevationTo(angle):
     elevationL.spin_to_position(angle, DEGREES, 100, PERCENT, False)
     elevationR.spin_to_position(angle, DEGREES, 100, PERCENT, False)
 
-mode = 2 #0 = comp mode #1 = calibrating pos #2 = testing path mode
+mode = 2 #0 = comp mode #1 = calibrating pos #2 = testing path mode #3 = measure back wheel offset
 
 def pre_autonomous():
     global mode
@@ -812,137 +846,21 @@ def pre_autonomous():
     controller_1.screen.print("Ready for alignment")
 
 def autonomous():
-    global drivetrainWidth
-    global velocityForward
-    global stopCondition
-    global distanceLeft
 
     brain.screen.clear_screen()
     brain.screen.print("autonomous code")
 
-    if mode != 1:
-        motorFL.set_stopping(HOLD)
-        motorFR.set_stopping(HOLD)
-        motorBL.set_stopping(HOLD)
-        motorBR.set_stopping(HOLD)
-        motorML.set_stopping(HOLD)
-        motorMR.set_stopping(HOLD)
 
     #width of the drivetrain in inches (wheel to wheel)
     drivetrainWidth = 12.5
-    threadPosition = Thread(position, (0, 0, 2.0))
+    threadPosition = Thread(position, (0, 0, 2.0, 11))
 
-    if mode != 1:
-        """
-        #test moveToLin
-        moveToLin(20,0,"forward")
-        moveToLin(-20,0,"forward")
-        """
-
-        
-        drivetrain(-20,60)
-        wait(80, MSEC)
-        drivetrain(-80,-40)
-        wait(250, MSEC)
-        drivetrain(80,80)
-        wait(150, MSEC)
-        drivetrain(-80,-80)
-        wait(300, MSEC)
-        drivetrain(80,80)
-        wait(100, MSEC)
-        drivetrain(0,0)
-        
-
-        elevationTo(1000)
-        moveToLinDW(-19.2,10.3, "forward", 0.8)
-        #Variable stop condition
-        distanceLeft = 10
-        while((velocityForward > 0.2 or distanceLeft > 4) and not stopCondition):
-            wait(20, MSEC)
-
-        print("Done moving to point")
-        stopCondition = True
-
-        elevationTo(470)
-        wait(500, MSEC)
-        digital_out_a.set(True)
-        wait(200, MSEC)
-        move(-5,1,2.0)
-        elevationTo(200)
-
-        moveToDW(-22.2,-3.5,-145, "forward", 0.7)
-        #Variable stop condition
-        distanceLeft = 10
-        while((velocityForward > 0.2 or distanceLeft > 4) and not stopCondition):
-            wait(20, MSEC)
-
-        print("Done moving to point")
-        stopCondition = True
-
-        drivetrain(0,100)
-        wait(300, MSEC)
-        drivetrain(0,0)
-        digital_out_a.set(False)
-        wait(100, MSEC)
-        drivetrain(0,100)
-        wait(700, MSEC)
-        drivetrain(0,0)
-
-        elevationTo(1500)
-        wait(100, MSEC)
-        moveToLinDW(-20.5,5, "forward", 0.8)
-
-        #Variable stop condition
-        distanceLeft = 10
-        while((velocityForward > 0.2 or distanceLeft > 4) and not stopCondition):
-            wait(20, MSEC)
-
-        print("Done moving to point")
-        stopCondition = True
-
-        elevationTo(800)
-        wait(100, MSEC)
-        digital_out_a.set(True)
-
-        """
-        drivetrain(-100,-100)
-        elevationTo(270)
-        wait(250, MSEC)
-        drivetrain(0,0)
-        wait(200, MSEC)
-        """
-        """
-        #moveToLin(8,12, "forward", 1)
-        #moveToLin(15,5, "forward", 0.9)
-        moveTo(15,5, "forward", 0.7)
-        digital_out_a.set(False)
-        wait(200, MSEC)
-        elevationTo(2000)
-        moveToLinDW(18.5,5, "forward")
-
-        distanceLeft = 10
-        while((velocityForward > 0.1 or distanceLeft > 4) and not stopCondition):
-            wait(20, MSEC)
-
-        print("Done moving to point")
-        stopCondition = True
-
-        elevationTo(1000)
-        wait(500, MSEC)
-        digital_out_a.set(True)
-        drivetrain(-100,-100)
-        wait(100, MSEC)
-        drivetrain(0,0)
-    """
-        
-    if mode == 1:
-            
-        while True:
-            controller_1.screen.set_cursor(1,1)
-            controller_1.screen.clear_line(1)
-            controller_1.screen.print(round(velocityForward,1))
-            print(round(velocityForward,1))
-            wait(100, MSEC)
+    if mode == 0 or mode == 2:
+        mode0Code() 
+    elif mode == 1:    
+        mode1Code()
+    elif mode == 3:    
+        mode3Code()
         
     
     
@@ -956,13 +874,150 @@ def user_control():
 # create competition instance
 comp = Competition(user_control, autonomous)
 pre_autonomous()
-if mode == 1:
-    autonomous()
 
-if mode == 2:
+if mode != 0:
     print("Press button A to start autonomous")
     controller_1.screen.clear_line
     controller_1.screen.print("Press button A to start autonomous")
     while (controller_1.buttonA.pressing() == False):
         wait(20, MSEC)
     autonomous()
+
+
+
+
+"""
+PATH AND MODES CODE
+----------------------------------------------------------
+"""
+
+
+
+def mode0Code():
+    global drivetrainWidth
+    global velocityForward
+    global stopCondition
+    global distanceLeft
+
+    motorFL.set_stopping(HOLD)
+    motorFR.set_stopping(HOLD)
+    motorBL.set_stopping(HOLD)
+    motorBR.set_stopping(HOLD)
+    motorML.set_stopping(HOLD)
+    motorMR.set_stopping(HOLD)
+
+    drivetrain(-20,60)
+    wait(80, MSEC)
+    drivetrain(-80,-40)
+    wait(250, MSEC)
+    drivetrain(80,80)
+    wait(150, MSEC)
+    drivetrain(-80,-80)
+    wait(300, MSEC)
+    drivetrain(80,80)
+    wait(100, MSEC)
+    drivetrain(0,0)
+        
+
+    elevationTo(700)
+    moveToLinDW(-25,8, "forward", 1)
+    #Variable stop condition
+    distanceLeft = 10
+    while((velocityForward > 0.2 or distanceLeft > 8) and not stopCondition):
+        wait(20, MSEC)
+
+    print("Done moving to point")
+    stopCondition = True
+
+    elevationTo(200)
+    wait(500, MSEC)
+    digital_out_a.set(True)
+    wait(200, MSEC)
+    move(-5,1,2.0)
+    elevationTo(200)
+
+    moveToDW(-23,-8,-145, "forward", 0.7, 0.7)
+    #Variable stop condition
+    distanceLeft = 10
+    while((velocityForward > 0.2 or distanceLeft > 4) and not stopCondition):
+        wait(20, MSEC)
+
+    print("Done moving to point")
+    stopCondition = True
+
+    drivetrain(0,100)
+    wait(300, MSEC)
+    drivetrain(0,0)
+    digital_out_a.set(False)
+    wait(100, MSEC)
+    drivetrain(0,100)
+    wait(700, MSEC)
+    drivetrain(0,0)
+
+    elevationTo(1500)
+    wait(100, MSEC)
+    moveToLinDW(-20.0,5, "forward", 0.8)
+
+    #Variable stop condition
+    distanceLeft = 10
+    while((velocityForward > 0.2 or distanceLeft > 4) and not stopCondition):
+        wait(20, MSEC)
+
+    print("Done moving to point")
+    stopCondition = True
+
+    elevationTo(800)
+    wait(100, MSEC)
+    digital_out_a.set(True)
+
+    """
+    drivetrain(-100,-100)
+    elevationTo(270)
+    wait(250, MSEC)
+    drivetrain(0,0)
+    wait(200, MSEC)
+    """
+    """
+    #moveToLin(8,12, "forward", 1)
+    #moveToLin(15,5, "forward", 0.9)
+    moveTo(15,5, "forward", 0.7)
+    digital_out_a.set(False)
+    wait(200, MSEC)
+    elevationTo(2000)
+    moveToLinDW(18.5,5, "forward")
+
+    distanceLeft = 10
+    while((velocityForward > 0.1 or distanceLeft > 4) and not stopCondition):
+        wait(20, MSEC)
+
+    print("Done moving to point")
+    stopCondition = True
+
+    elevationTo(1000)
+    wait(500, MSEC)
+    digital_out_a.set(True)
+    drivetrain(-100,-100)
+    wait(100, MSEC)
+    drivetrain(0,0)
+    """
+
+    
+
+def mode1Code():
+    while True:
+        controller_1.screen.set_cursor(1,1)
+        controller_1.screen.clear_line(1)
+        controller_1.screen.print(str(x) + " " + str(y) + " " + str(round(velocityForward,1)))
+        print(str(x) + " " + str(y) + " " + str(round(velocityForward,1)))
+        wait(100, MSEC)
+
+#Calculate offset of the back tracking wheel
+def mode3Code():
+    inertial_1.set_rotation(0, DEGREES)
+    inertial_1.set_heading(0, DEGREES)
+    while (abs(inertial_1.rotation(DEGREES)) < 179.5):
+        angleLeft = (180-abs(inertial_1.rotation(DEGREES)))*0.7
+        drivetrain(angleLeft,-angleLeft)
+
+    print("Done turning, back wheel offset: " + str(y/2))
+    
