@@ -402,7 +402,7 @@ threaded function
 """
 def MacroClawUp():
     heightState = 0 # 1 is score with one pin in the goal
-    height = 240
+    height = 280
 
     toggle = False
     while (True):
@@ -417,9 +417,9 @@ def MacroClawUp():
             heightState += 1
 
             if heightState > 1:
-                height = 240 + 700*(heightState-1) + 500
+                height = 280 + 700*(heightState-1) + 500
             else:
-                height = 240 + 500*heightState
+                height = 280 + 500*heightState
 
 
 
@@ -430,7 +430,7 @@ def MacroClawUp():
         if digital_out_a.value() and heightState > 0:
 
             heightState = 0
-            height = 240
+            height = 280
 
 
         wait(20, MSEC)
@@ -500,13 +500,13 @@ def autoGrab():
                 wait(20, MSEC)
 
         if velocityForward < 20:
-            shouldGrab = distance_claw.object_distance(INCHES) < 2.7 + 0.37*velocityForward
+            shouldGrab = distance_claw.object_distance(INCHES) < 2.7 + 0.4*velocityForward
         else:
-            shouldGrab = distance_claw.object_distance(INCHES) < 2.7 + 0.37*20
+            shouldGrab = distance_claw.object_distance(INCHES) < 2.7 + 0.4*20
 
         if  shouldGrab and elevationL.position(DEGREES) < 200 and toggle == False and digital_out_a.value() == True:
             digital_out_a.set(False)
-            wait(velocityForward*5+30, MSEC)
+            wait(velocityForward*3+20, MSEC)
             MacroClawUpLoop()
             print("Auto grab complete")
             toggle = True
@@ -546,8 +546,8 @@ def user_control():
     driveThread = Thread(driveFunction)
     elevationAndClawThread = Thread(elevationAndClaw)
     macroClawUpThread = Thread(MacroClawUp)
-    #velocityVectorsThread = Thread(VelocityVectors, (2.75,)) 
-    #autoGrabThread = Thread(autoGrab)
+    velocityVectorsThread = Thread(VelocityVectors, (2.75,)) 
+    autoGrabThread = Thread(autoGrab)
     
 
     while True:
