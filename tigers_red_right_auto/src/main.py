@@ -515,10 +515,10 @@ def moveTo(targX, targY, endAngle, direction, moveSpeedMult = 1.0, dontTurn = Fa
     stopCondition = False
 
 
-def moveToLinDW(targX, targY, direction, moveSpeedMult = 1.0, dontTurn = False):
-    threadMoveTo = Thread(moveToLin, (targX, targY, direction, moveSpeedMult, dontTurn))
+def moveToLinDW(targX, targY, direction, moveSpeedMult = 1.0, turnSpeedMult = 1.0, dontTurn = False):
+    threadMoveTo = Thread(moveToLin, (targX, targY, direction, moveSpeedMult, turnSpeedMult, dontTurn))
 
-def moveToLin(targX, targY, direction, moveSpeedMult = 1.0, dontTurn = False):
+def moveToLin(targX, targY, direction, moveSpeedMult = 1.0, turnSpeedMult = 1.0, dontTurn = False):
     global x
     global y
     global stopCondition
@@ -540,9 +540,9 @@ def moveToLin(targX, targY, direction, moveSpeedMult = 1.0, dontTurn = False):
 
     
     #P and D components for PID loop tunring
-    pTurningComponent = 0.7
+    pTurningComponent = 0.7 * turnSpeedMult
 
-    dTurningComponent = 0.1 #Dont know why this is so low but it works
+    dTurningComponent = 0.1 * turnSpeedMult #Dont know why this is so low but it works
 
     #P and D components for DRIVING loop tunring
     pDriveTurningComponent = 0.75
@@ -854,26 +854,26 @@ def autonomous():
         
 
         elevationTo(1000)
-        moveToLinDW(-19.2,10.3, "forward", 0.8)
+        moveToLinDW(-19.1,10.3, "forward", 0.8)
         #Variable stop condition
         distanceLeft = 10
-        while((velocityForward > 0.2 or distanceLeft > 4) and not stopCondition):
+        while((velocityForward > 0.05 or distanceLeft > 8) and not stopCondition):
             wait(20, MSEC)
 
         print("Done moving to point")
         stopCondition = True
 
-        elevationTo(470)
+        elevationTo(370)
         wait(500, MSEC)
         digital_out_a.set(True)
         wait(200, MSEC)
-        move(-5,1,2.0)
+        move(-5.2,1,2.0)
         elevationTo(200)
 
-        moveToDW(-22.2,-3.5,-145, "forward", 0.7)
+        moveToDW(-20.3,-3.5,-145, "forward", 0.7)
         #Variable stop condition
         distanceLeft = 10
-        while((velocityForward > 0.2 or distanceLeft > 4) and not stopCondition):
+        while((velocityForward > 0.1 or distanceLeft > 3) and not stopCondition):
             wait(20, MSEC)
 
         print("Done moving to point")
@@ -884,24 +884,28 @@ def autonomous():
         drivetrain(0,0)
         digital_out_a.set(False)
         wait(100, MSEC)
-        drivetrain(0,100)
+        
+        drivetrain(-10,100)
         wait(700, MSEC)
         drivetrain(0,0)
 
         elevationTo(1500)
-        wait(100, MSEC)
-        moveToLinDW(-20.5,5, "forward", 0.8)
+        wait(200, MSEC)
+
+        move(-1,1.2,2.0)
+
+        moveToLinDW(-20,5.5, "forward", 0.8, 0.7)
 
         #Variable stop condition
         distanceLeft = 10
-        while((velocityForward > 0.2 or distanceLeft > 4) and not stopCondition):
+        while((velocityForward > 0.1 or distanceLeft > 4) and not stopCondition):
             wait(20, MSEC)
 
         print("Done moving to point")
         stopCondition = True
 
         elevationTo(800)
-        wait(100, MSEC)
+        wait(300, MSEC)
         digital_out_a.set(True)
 
         """
