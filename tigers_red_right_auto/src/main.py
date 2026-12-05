@@ -134,7 +134,8 @@ def position(startingX, startingY, trackingwheelDiamiter, BackTrackingWheelOffse
         #This is so that you can move the center of the position with back wheel offset.
         #When the robot rotates, the back tracking wheel also rotates even if you want your center to be the center of rotation.
         deltaAngle = moveAngleWithinRange(0, angle - previousAngle)
-        rotationDistanceOffset = m.radians(deltaAngle)*BackTrackingWheelOffset
+        #Negative value for tracking wheel offset means the tracking wheel is behind the turning center.
+        rotationDistanceOffset = -m.radians(deltaAngle)*BackTrackingWheelOffset
 
         currentTrackingAngleL = trackingWheelVertL.position(DEGREES)
         deltaTrackingAngleL = currentTrackingAngleL-previousTrackingAngleL
@@ -341,16 +342,17 @@ def inputCurveRaw(input, a, b, p):
     y = (a/100)*pow(input,p) +  (b/100)*input
     return y
 
-def moveToDW(targX, targY, endAngle, direction, turnSpeedMult = 1.0, moveSpeedMult = 1.0, dontTurn = False):
-    threadMoveTo = Thread(moveTo, (targX, targY, endAngle, direction, turnSpeedMult, moveSpeedMult, dontTurn))
+def moveToDW(targX, targY, endAngle, direction, pointOfIntrestOffset, turnSpeedMult = 1.0, moveSpeedMult = 1.0, dontTurn = False):
+    threadMoveTo = Thread(moveTo, (targX, targY, endAngle, direction, pointOfIntrestOffset, turnSpeedMult, moveSpeedMult, dontTurn))
 
 
-def moveTo(targX, targY, endAngle, direction, turnSpeedMult = 1.0, moveSpeedMult = 1.0, dontTurn = False):
+def moveTo(targX, targY, endAngle, direction, pointOfIntrestOffset = 0, turnSpeedMult = 1.0, moveSpeedMult = 1.0, dontTurn = False):
     global x
     global y
     global stopCondition
     global distanceLeft
     global velocityForward
+    global drivetrainWidth
 
     stopCondition = False
 
@@ -364,6 +366,12 @@ def moveTo(targX, targY, endAngle, direction, turnSpeedMult = 1.0, moveSpeedMult
         wait(200, MSEC)
         stopCondition = False
         return
+
+    #Instead of trying to account for the POIO, just move the end point where it needs to be
+    #Pos values for POIO move mean the POI is in front of turning center, so the target needs to be move backward.
+    if pointOfIntrestOffset != 0:
+        targX -= pointOfIntrestOffset*m.sin(m.radians(endAngle))
+        targY -= pointOfIntrestOffset*m.cos(m.radians(endAngle))
 
     
     #P and D components for PID loop tunring
@@ -420,12 +428,14 @@ def moveTo(targX, targY, endAngle, direction, turnSpeedMult = 1.0, moveSpeedMult
             leftSpeedRaw = pTurningComponent*(MTD-robotAngle) #Proportional component
             leftSpeedRaw -= pTurningComponent*dTurningComponent*robotAngleChangeRate  #Derivative component
 
+            """
             if MTD-robotAngle > 0:
                 if leftSpeedRaw < 1:
                     leftSpeedRaw = 1
             else:
                 if leftSpeedRaw > -1:
                     leftSpeedRaw = -1
+            """
 
             rightSpeedRaw = -leftSpeedRaw
 
@@ -549,8 +559,32 @@ def moveTo(targX, targY, endAngle, direction, turnSpeedMult = 1.0, moveSpeedMult
     stopCondition = False
 
 
-def moveToLinDW(targX, targY, direction, moveSpeedMult = 1.0, dontTurn = False):
-    threadMoveTo = Thread(moveToLin, (targX, targY, direction, moveSpeedMult, dontTurn))
+
+
+
+def moveToLinDW(targX, targY, direction, pointOfIntrestOffset, turnSpeedMult, moveSpeedMult = 1.0, dontTurn = False):
+    threadMoveTo = Thread(moveToLin, (targX, targY, direction, pointOfIntrestOffset, turnSpeedMult, moveSpeedMult, dontTurn))
+
+
+def moveToLin(targX, targY, direction, pointOfIntrestOffset = 0, turnSpeedMult = 1.0, moveSpeedMult = 1.0, dontTurn = False):
+    global x
+    global y
+
+    if direction == "reverse":
+        directionBool = False
+    else:
+        directionBool = True
+
+    targetAngle = calculateTargetAngle(targX,targY,directionBool)
+
+    moveTo(targX,targY, targetAngle, direction, pointOfIntrestOffset, turnSpeedMult, moveSpeedMult, dontTurn)
+
+
+
+
+"""
+This big block of code is commented out because i am changing the implementation of moveToLin to simply call moveTo with just the angle to the target
+This is nessasary becuase it simplifies the code for the claw offset.
 
 def moveToLin(targX, targY, direction, moveSpeedMult = 1.0, dontTurn = False):
     global x
@@ -693,12 +727,12 @@ def moveToLin(targX, targY, direction, moveSpeedMult = 1.0, dontTurn = False):
         moveSpeed = pMoveComponent*linearDistance #Proportional component moving
 
         moveSpeed -= dMoveComponent*velocityForward  #Derivative component moving
-        """
+        ""
         if previousArcDistance != None:
             #arc distance is just the dintance to target but accounting for the curved path.
             moveSpeed += pMoveComponent*dMoveComponent*(arcDistance-previousArcDistance)/(loopPeriod/1000)  #Derivative component moving
         previousArcDistance = arcDistance
-        """
+        ""
 
         turnSpeed = max(-100, min(100, turnSpeed))
         #moveHeadroom = 100-abs(turnSpeed) Maybe unneeded?
@@ -747,6 +781,7 @@ def moveToLin(targX, targY, direction, moveSpeedMult = 1.0, dontTurn = False):
     wait(200, MSEC)
     stopCondition = False
 
+"""
 
 def move(dist,moveSpeedMult,trackingwheelDiamiter):
     """
@@ -846,6 +881,7 @@ def pre_autonomous():
     controller_1.screen.print("Ready for alignment")
 
 def autonomous():
+    global drivetrainWidth
 
     brain.screen.clear_screen()
     brain.screen.print("autonomous code")
@@ -853,7 +889,7 @@ def autonomous():
 
     #width of the drivetrain in inches (wheel to wheel)
     drivetrainWidth = 12.5
-    threadPosition = Thread(position, (0, 0, 2.0, 11))
+    threadPosition = Thread(position, (0, 0, 2.0, -4))
 
     if mode == 0 or mode == 2:
         mode0Code() 
@@ -920,7 +956,7 @@ def mode0Code():
         
 
     elevationTo(700)
-    moveToLinDW(-25,8, "forward", 1)
+    moveToLinDW(-25,8, "forward", 8, 1)
     #Variable stop condition
     distanceLeft = 10
     while((velocityForward > 0.2 or distanceLeft > 8) and not stopCondition):
@@ -936,7 +972,7 @@ def mode0Code():
     move(-5,1,2.0)
     elevationTo(200)
 
-    moveToDW(-23,-8,-145, "forward", 0.7, 0.7)
+    moveToDW(-23,-8,-145, "forward", 8, 0.7, 0.7)
     #Variable stop condition
     distanceLeft = 10
     while((velocityForward > 0.2 or distanceLeft > 4) and not stopCondition):
@@ -956,7 +992,7 @@ def mode0Code():
 
     elevationTo(1500)
     wait(100, MSEC)
-    moveToLinDW(-20.0,5, "forward", 0.8)
+    moveToLinDW(-20.0,5, "forward", 8, 0.8)
 
     #Variable stop condition
     distanceLeft = 10
@@ -1019,5 +1055,5 @@ def mode3Code():
         angleLeft = (180-abs(inertial_1.rotation(DEGREES)))*0.7
         drivetrain(angleLeft,-angleLeft)
 
-    print("Done turning, back wheel offset: " + str(y/2))
+    print("Done turning, change back wheel offset by: " + str(y/2))
     
