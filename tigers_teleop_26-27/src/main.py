@@ -334,11 +334,11 @@ def elevationAndClaw():
                 elevationL.set_position(0, DEGREES)
                 elevationR.set_position(0, DEGREES)
 
-        if (not limit_switch.value() and elevationL.position(DEGREES) <= 0):
+        if (not limit_switch.value() and elevationL.position(DEGREES) < 0 and controller_1.buttonR2.pressing()):
                 if countingTime == False:
                     holdStartingElevationTime = brain.timer.time(MSEC)
                     countingTime = True
-                elif countingTime == True and (brain.timer.time(MSEC) - holdStartingElevationTime) >= 600:
+                elif countingTime == True and (brain.timer.time(MSEC) - holdStartingElevationTime) >= 500:
                     elevationL.set_position(3000, DEGREES)
                     elevationR.set_position(3000, DEGREES)
                     countingTime = False
@@ -402,7 +402,7 @@ threaded function
 """
 def MacroClawUp():
     heightState = 0 # 1 is score with one pin in the goal
-    height = 280
+    height = 440
 
     toggle = False
     while (True):
@@ -417,9 +417,9 @@ def MacroClawUp():
             heightState += 1
 
             if heightState > 1:
-                height = 280 + 700*(heightState-1) + 500
+                height = 440 + 700*(heightState-1) + 500
             else:
-                height = 280 + 500*heightState
+                height = 440 + 500*heightState
 
 
 
@@ -430,23 +430,38 @@ def MacroClawUp():
         if digital_out_a.value() and heightState > 0:
 
             heightState = 0
-            height = 280
+            height = 440
 
 
         wait(20, MSEC)
 
 
 
-def MacroClawUpLoop(height = 240):
+def MacroClawUpLoop(height = 440):
     print("Macro claw up")
     elevationL.spin(FORWARD)
     elevationR.spin(FORWARD)
-    elevationL.set_velocity(100, PERCENT)
-    elevationR.set_velocity(100, PERCENT)
-    while (elevationL.position(DEGREES) < height):
+   
+    
+    while (abs(height-elevationL.position(DEGREES)) > 4):
         if controller_1.buttonR2.pressing():
             break
+
+        delta = height-elevationR.position(DEGREES)
+
+        if (delta > 0):
+            speed = delta*0.25
+        else:
+            speed = delta*0.25
+        
+
+
+        elevationL.set_velocity(speed, PERCENT)
+        elevationR.set_velocity(speed, PERCENT)
         wait(20, MSEC)
+
+  
+
     elevationL.stop()
     elevationR.stop()
 
