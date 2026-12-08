@@ -29,6 +29,8 @@ trackingWheelVertL= Rotation(Ports.PORT11, True)
 
 limit_switch = Limit(brain.three_wire_port.h)
 
+clawMotor = Motor(Ports.PORT12, GearSetting.RATIO_6_1, False)
+
 
 # wait for rotation sensor to fully initialize
 wait(30, MSEC)
@@ -298,6 +300,12 @@ def elevationAndClaw():
 
     disableClawLimit = True
 
+    clawMotor.set_stopping(HOLD)
+    clawMotor.spin(FORWARD)
+    
+
+    clawClosed = False
+
     brain.timer.reset()
     holdStartingElevationTime = brain.timer.time(MSEC)
     countingTime = False
@@ -347,14 +355,17 @@ def elevationAndClaw():
 
         #claw 
         if controller_1.buttonL1.pressing():
-            if clawToggle == False:
-                if digital_out_a.value() == False:
-                    digital_out_a.set(True)
-                else:
-                    digital_out_a.set(False)
-                clawToggle = True
-        elif clawToggle == True:
-            clawToggle = False
+            #Close claw / spin wheels to grab pins
+            clawMotor.spin(FORWARD)
+            clawMotor.set_velocity(100, PERCENT)
+
+        elif controller_1.buttonL2.pressing():
+            #open claw
+            clawMotor.spin(FORWARD)
+            clawMotor.set_velocity(-100, PERCENT)
+        else:
+            #Slowly spin the motor to keep the claw closed.
+            clawMotor.set_velocity(5, PERCENT)
 
         wait(20, MSEC)
 
@@ -406,7 +417,7 @@ def MacroClawUp():
 
     toggle = False
     while (True):
-        if controller_1.buttonL2.pressing() and toggle == False:
+        if controller_1.buttonY.pressing() and toggle == False:
             try:
                 MacroClawUpThread.stop
             except:
@@ -423,7 +434,7 @@ def MacroClawUp():
 
 
 
-        elif (controller_1.buttonL2.pressing() == False and toggle == True):
+        elif (controller_1.buttonY.pressing() == False and toggle == True):
             toggle = False
 
 
