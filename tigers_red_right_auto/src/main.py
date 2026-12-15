@@ -380,7 +380,7 @@ def moveTo(targX, targY, endAngle, direction, pointOfIntrestOffset = 0, turnSpee
     dTurningComponent = 0.05 #Dont know why this is so low but it works
 
     #P and D components for DRIVING loop tunring
-    pDriveTurningComponent = 0.2
+    pDriveTurningComponent = 0.5
 
     dDriveTurningComponent = 0
 
@@ -436,6 +436,7 @@ def moveTo(targX, targY, endAngle, direction, pointOfIntrestOffset = 0, turnSpee
                 if leftSpeedRaw > -1:
                     leftSpeedRaw = -1
             """
+        
 
             rightSpeedRaw = -leftSpeedRaw
 
@@ -911,15 +912,6 @@ def user_control():
 comp = Competition(user_control, autonomous)
 pre_autonomous()
 
-if mode != 0:
-    print("Press button A to start autonomous")
-    controller_1.screen.clear_line
-    controller_1.screen.print("Press button A to start autonomous")
-    while (controller_1.buttonA.pressing() == False):
-        wait(20, MSEC)
-    autonomous()
-
-
 
 
 """
@@ -992,7 +984,7 @@ def mode0Code():
 
     elevationTo(1500)
     wait(100, MSEC)
-    moveToLinDW(-20.0,5, "forward", 8, 0.8)
+    moveToLinDW(-20.0,5, "forward", 8, 0.8, 0.8)
 
     #Variable stop condition
     distanceLeft = 10
@@ -1052,8 +1044,19 @@ def mode3Code():
     inertial_1.set_rotation(0, DEGREES)
     inertial_1.set_heading(0, DEGREES)
     while (abs(inertial_1.rotation(DEGREES)) < 179.5):
-        angleLeft = (180-abs(inertial_1.rotation(DEGREES)))*0.7
+        angleLeft = (181-abs(inertial_1.rotation(DEGREES)))*0.7
         drivetrain(angleLeft,-angleLeft)
+        wait(20, MSEC)
 
     print("Done turning, change back wheel offset by: " + str(y/2))
-    
+
+
+
+if mode != 0:
+    print("Press button A to start autonomous")
+    controller_1.screen.clear_line
+    controller_1.screen.print("Press button A to start autonomous")
+    while (controller_1.buttonA.pressing() == False):
+        wait(20, MSEC)
+    autonomous()
+
