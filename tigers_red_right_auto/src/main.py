@@ -35,6 +35,8 @@ digital_out_a = DigitalOut(brain.three_wire_port.a)
 trackingWheelVertL= Rotation(Ports.PORT11, True)
 inertial_1 = Inertial(Ports.PORT7)
 
+clawMotor = Motor(Ports.PORT12, GearSetting.RATIO_6_1, False)
+
 controller_1 = Controller(PRIMARY)
 
 #x and y position of the robot in inches
@@ -806,6 +808,8 @@ def pre_autonomous():
     elevationL.set_position(0, DEGREES)
     elevationR.set_position(0, DEGREES)
 
+    clawMotor.set_stopping(HOLD)
+
     #Short settle so the gyro rate reads zero before anything starts steering off it.
     wait(200, MSEC)
 
@@ -838,8 +842,9 @@ def autonomous():
         moveToLin(20,0,"forward")
         moveToLin(-20,0,"forward")
         """
+        #Slow spin to grip the claw better
+        clawMotor.spin(FORWARD, 5, PERCENT)
 
-        
         drivetrain(-20,60)
         wait(80, MSEC)
         drivetrain(-80,-40)
@@ -849,28 +854,29 @@ def autonomous():
         drivetrain(-80,-80)
         wait(300, MSEC)
         drivetrain(80,80)
-        wait(100, MSEC)
+        wait(130, MSEC)
         drivetrain(0,0)
         
 
-        elevationTo(1000)
-        moveToLinDW(-19.1,10.3, "forward", 0.8)
+        elevationTo(600)
+        moveToLinDW(-20.5,9.7, "forward", 0.8)
         #Variable stop condition
         distanceLeft = 10
-        while((velocityForward > 0.05 or distanceLeft > 8) and not stopCondition):
+        while((velocityForward > 0.05 or distanceLeft > 6) and not stopCondition):
             wait(20, MSEC)
 
         print("Done moving to point")
         stopCondition = True
 
-        elevationTo(370)
+        elevationTo(150)
         wait(500, MSEC)
-        digital_out_a.set(True)
+        clawMotor.spin(REVERSE, 50, PERCENT)
         wait(200, MSEC)
-        move(-5.2,1,2.0)
-        elevationTo(200)
+        move(-6,1,2.0)
+        clawMotor.spin(FORWARD, 100, PERCENT)
+        elevationTo(0)
 
-        moveToDW(-20.3,-3.5,-145, "forward", 0.7)
+        moveToDW(-20.3,-3.4,-150, "forward", 0.7)
         #Variable stop condition
         distanceLeft = 10
         while((velocityForward > 0.1 or distanceLeft > 3) and not stopCondition):
@@ -879,22 +885,13 @@ def autonomous():
         print("Done moving to point")
         stopCondition = True
 
-        drivetrain(0,100)
-        wait(300, MSEC)
-        drivetrain(0,0)
-        digital_out_a.set(False)
-        wait(100, MSEC)
-        
-        drivetrain(-10,100)
-        wait(700, MSEC)
-        drivetrain(0,0)
-
-        elevationTo(1500)
+        elevationTo(1000)
         wait(200, MSEC)
+        clawMotor.spin(FORWARD, 5, PERCENT)
 
-        move(-1,1.2,2.0)
+        move(-2.5,1.5,2.0)
 
-        moveToLinDW(-20,5.5, "forward", 0.8, 0.7)
+        moveToLinDW(-21.7,5.5, "forward", 0.8, 0.7)
 
         #Variable stop condition
         distanceLeft = 10
@@ -904,9 +901,14 @@ def autonomous():
         print("Done moving to point")
         stopCondition = True
 
-        elevationTo(800)
+        elevationTo(550)
         wait(300, MSEC)
-        digital_out_a.set(True)
+        clawMotor.spin(REVERSE, 60, PERCENT)
+        wait(200, MSEC)
+        move(-5,1,2.0)
+        clawMotor.spin(FORWARD, 5, PERCENT)
+        
+        
 
         """
         drivetrain(-100,-100)
