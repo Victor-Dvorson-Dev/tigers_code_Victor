@@ -19,7 +19,7 @@ motorMR = Motor(Ports.PORT2,  GearSetting.RATIO_6_1, False)  # mid-right
 elevationL = Motor(Ports.PORT4, GearSetting.RATIO_6_1, False)
 elevationR = Motor(Ports.PORT6, GearSetting.RATIO_6_1, True)
 
-digital_out_a = DigitalOut(brain.three_wire_port.a)
+#digital_out_a = DigitalOut(brain.three_wire_port.a)
 digital_out_b = DigitalOut(brain.three_wire_port.b)
 inertial_21 = Inertial(Ports.PORT7)
 
@@ -30,6 +30,10 @@ trackingWheelVertL= Rotation(Ports.PORT11, True)
 limit_switch = Limit(brain.three_wire_port.h)
 
 clawMotor = Motor(Ports.PORT12, GearSetting.RATIO_6_1, False)
+
+toggleMotor = Motor(Ports.PORT14,  GearSetting.RATIO_6_1, False)  # 5.5W motor (no gear cartridge)
+
+pull_toggle = DigitalOut(brain.three_wire_port.a)  # same 3-wire port A; a second DigitalOut on A would fight it
 
 
 # wait for rotation sensor to fully initialize
@@ -315,8 +319,9 @@ def elevationAndClaw():
         #Elevation control
         prevTime = brain.timer.time(MSEC)
 
-        if (controller_1.buttonUp.pressing()):
-            elevationL.set_position(5000,DEGREES)
+        # Disabled: Up button is now the pull toggle
+        #if (controller_1.buttonUp.pressing()):
+        #    elevationL.set_position(5000,DEGREES)
 
         if (controller_1.buttonR1.pressing()):
             elevationL.spin(FORWARD)
@@ -438,7 +443,7 @@ def MacroClawUp():
             toggle = False
 
 
-        if digital_out_a.value() and heightState > 0:
+        if heightState > 0:
 
             heightState = 0
             height = 440
@@ -507,6 +512,7 @@ def VelocityVectors(trackingwheelDiamiter):
 
         wait(20, MSEC)
 
+""" Disabled: autoGrab sets port A (pull toggle) on its own.
 def autoGrab():
     global velocityForward
     #Macro to grab the cone
@@ -538,9 +544,10 @@ def autoGrab():
             toggle = True
         elif (distance_claw.object_distance(INCHES) > 5 and digital_out_a.value() == True):
             toggle = False
-            
+
 
         wait(20, MSEC)
+"""
 
 def CIO():
 
@@ -573,8 +580,14 @@ def user_control():
     elevationAndClawThread = Thread(elevationAndClaw)
     macroClawUpThread = Thread(MacroClawUp)
     velocityVectorsThread = Thread(VelocityVectors, (2.75,)) 
-    autoGrabThread = Thread(autoGrab)
-    
+    #autoGrabThread = Thread(autoGrab)  # disabled: writes to pull toggle port A
+
+    # A held: spin toggle motor in reverse; released: stop
+    controller_1.buttonA.pressed(lambda: toggleMotor.spin(REVERSE, 100, PERCENT))
+    controller_1.buttonA.released(toggleMotor.stop)
+    # Up: flip the pull toggle pneumatic
+    controller_1.buttonUp.pressed(lambda: pull_toggle.set(not pull_toggle.value()))
+
 
     while True:
         wait(1000, MSEC)
